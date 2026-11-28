@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRAVIFALL — a voxel sandbox with upside-down gravity</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="view" aria-label="GRAVIFALL: mine, build, flip gravity, claim the Sky Gem"></canvas>
+
+  <div id="hud" class="hud" hidden>
+    <div class="hud-top">
+      <div class="panel objective">
+        <div class="eyebrow">OBJECTIVE</div>
+        <div class="objective-title" id="objective-title">Gather Sky Shards</div>
+        <div class="objective-sub" id="objective-sub">0 / 6 shards</div>
+        <div class="bar"><span id="shard-bar"></span></div>
+      </div>
+      <div class="panel stats">
+        <div class="stat"><span class="label">SCORE</span><span id="score">0</span></div>
+        <div class="stat"><span class="label">ALTITUDE</span><span id="altitude">0m</span></div>
+        <div class="stat gravity"><span class="grav-icon" id="grav-icon">↓</span><span id="grav-label">DOWN</span></div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <div class="hud-bottom">
+      <div id="hotbar" class="hotbar"></div>
+      <div class="hint">LMB mine · RMB place · 1-5 select · G flip gravity · Shift run · Esc pause</div>
+    </div>
+  </div>
+
+  <div id="crosshair" class="crosshair" hidden></div>
+
+  <div id="title" class="screen title-screen">
+    <div class="title-inner">
+      <div class="kicker">A VOXEL SANDBOX WITH UPSIDE-DOWN GRAVITY</div>
+      <h1 class="logo">GRAVI<span>FALL</span></h1>
+      <p class="tagline">Mine the floating world. Flip gravity. Claim the Sky Gem.</p>
+      <div class="brief">
+        <div><b>Goal</b> gather six Sky Shards from under the upside-down sky island, then touch the Sky Gem it seals.</div>
+        <div><b>Twist</b> press G or step on a Flip Pad and you fall <i>up</i> onto the island above you.</div>
+        <div><b>Peril</b> flip with no island overhead and you fall into the open sky. That run is over.</div>
+      </div>
+      <button id="start-btn" class="cta">ENTER THE FALL</button>
+      <div class="controls">
+        <span>WASD move</span><span>Space jump</span><span>Mouse look</span>
+        <span>LMB mine</span><span>RMB place</span><span>G flip</span>
+      </div>
+      <div class="credit">Every block, texture and sound here is generated in code.</div>
+    </div>
+  </div>
+
+  <div id="pause" class="screen" hidden>
+    <div class="panel-card">
+      <h2>Paused</h2>
+      <p>Press Esc or Space to fall back in. R starts a new world.</p>
+    </div>
+  </div>
+
+  <div id="end" class="screen end-screen" hidden>
+    <div class="panel-card">
+      <h2 id="end-title">Run Over</h2>
+      <p id="end-detail"></p>
+      <button id="restart-btn" class="cta">PLAY AGAIN</button>
+    </div>
+  </div>
+</div>
+
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
