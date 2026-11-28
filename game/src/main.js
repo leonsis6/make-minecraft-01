@@ -1,4 +1,4 @@
-// GRAVIFALL — boot: build the game, drive the frame loop, sync the screens.
+// GRAVIFALL — boot: seed the world, drive the frame loop, sync the overlays.
 import { buildGame } from './game.js';
 import { createInput } from './input.js';
 import { stageShot, STILL_INPUT } from './shots.js';
@@ -18,8 +18,10 @@ const crosshair = document.getElementById('crosshair');
 
 const game = buildGame(canvas, seed);
 
+// ---------------------------------------------------------------- shot mode
+// ?shot=title|play|flip|win poses one frame, paints it a few times and then
+// raises window.__shotReady so the capture script knows the pixels are final.
 if (shot) {
-  // Screenshot mode: pose one frame, paint it twice, then report the canvas is ready.
   stageShot(game, shot);
   const hudOn = shot !== 'title';
   game.hud.showHud(hudOn);
@@ -27,29 +29,34 @@ if (shot) {
   title.hidden = shot !== 'title';
   pause.hidden = true;
   end.hidden = shot !== 'win';
-  crosshair.hidden = !hudOn;
+  crosshair.hidden = !hudOn || shot === 'win';
   if (shot === 'win') {
     endTitle.textContent = 'You Claimed the Sky Gem';
-    endDetail.textContent = `Score ${game.score} — all 6 Sky Shards gathered.`;
+    endDetail.textContent = `Score ${game.score} — 6 shards, Ember Core forged.`;
   }
+
   let painted = 0;
-  function paint() {
+  function paintShot() {
     game.update(1 / 60, STILL_INPUT);
     game.render();
     painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
+    if (painted < 3) {
+      requestAnimationFrame(paintShot);
+      return;
+    }
+    game.refreshHud();
+    window.__shotReady = true;
   }
-  requestAnimationFrame(paint);
+  requestAnimationFrame(paintShot);
 } else {
+  // ------------------------------------------------------------- live play
   const input = createInput(canvas);
-  let last = performance.now();
-  let acc = 0;
   const STEP = 1 / 60;
   const MAX_FRAME = 0.25;
-
-  // Overlay state lives here so the DOM only changes when the state does.
+  let last = performance.now();
+  let acc = 0;
   let shown = '';
+
   function syncScreens() {
     const key = `${game.state}|${input.isLocked()}`;
     if (key === shown) return;
@@ -61,16 +68,25 @@ if (shot) {
     end.hidden = !finished;
     crosshair.hidden = !(game.state === 'playing' && input.isLocked());
 
-    if (finished) {
-      if (game.state === 'won') {
-        endTitle.textContent = 'You Claimed the Sky Gem';
-        endDetail.textContent = `Score ${game.score} — all 6 shards gathered. The summit is yours.`;
-      } else {
-        const why = game.player.pos.y > 0 ? 'You fell up into the open sky.' : 'You dropped into the void.';
-        endTitle.textContent = 'Lost to the Void';
-        endDetail.textContent = `${why} Shards ${game.shards}/6 — score ${game.score}.`;
-      }
+    if (!finished) return;
+    if (game.state === 'won') {
+      endTitle.textContent = 'You Claimed the Sky Gem';
+      endDetail.textContent = `Score ${game.score} — all 6 Sky Shards gathered. The summit is yours.`;
+    } else {
+      const why = game.player.pos.y > 0
+        ? 'You flipped in open sky and fell up forever.'
+        : 'You dropped into the void below the world.';
+      endTitle.textContent = 'Lost to the Void';
+      endDetail.textContent = `${why} Shards ${game.shards}/6 — score ${game.score}.`;
     }
+  }
+
+  // Pointer lock can be refused (embedded frames, headless capture); never throw.
+  function lockPointer() {
+    try {
+      const pending = canvas.requestPointerLock();
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+    } catch { /* pointer lock unavailable */ }
   }
 
   function frame(now) {
@@ -89,7 +105,7 @@ if (shot) {
   if (startButton) {
     startButton.addEventListener('click', () => {
       game.beginPlay();
-      canvas.requestPointerLock();
+      lockPointer();
     });
   }
 
@@ -97,16 +113,20 @@ if (shot) {
   if (restartButton) {
     restartButton.addEventListener('click', () => {
       game.restart();
-      canvas.requestPointerLock();
+      lockPointer();
     });
   }
 
-  // Space/Enter on the title and end screens doubles as the button.
+  // Space/Enter starts from the title; the end card restarts on R or a click.
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'Space' && e.code !== 'Enter') return;
     if (game.state === 'title') {
       game.beginPlay();
-      canvas.requestPointerLock();
+      lockPointer();
+      e.preventDefault();
+    } else if (game.state === 'won' || game.state === 'lost') {
+      game.restart();
+      lockPointer();
       e.preventDefault();
     }
   });

@@ -1,20 +1,23 @@
 // This entrypoint was authored for GRAVIFALL.
-// A working make-minecraft-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Pocket Quarry, a
-// plain 2D canvas block sandbox: dig down through the ground, place blocks and bring up six gems, with
-// one plain twist (sand falls when nothing holds it up), a title screen, a gem count and a clock, lava
-// to lose in and a restart, flat colours and no sound. Build your own voxel sandbox with a twist (2D or
-// 3D, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Hand-in for GRAVIFALL v2 (Node 22+, standard library only).
+//
+// The game itself is this directory's game/ folder: plain static files that a
+// desktop browser loads offline (index.html plus its ES modules, Three.js
+// vendored under game/vendor/, no network request of any kind). This program
+// copies game/ and screenshots/ beside it into /output (or $MAKEFUN_OUTPUT_DIR)
+// and writes dossier.json there with the vendored make.fun dossier library: the
+// Game block plus the source text and the screenshot bytes the judge reads.
+//
+// v2 keeps the gravity flip and adds the systems the screenshots show off: a
+// 4-minute day/night cycle with a travelling sun and a moon, growing trees in
+// three stages, water pools and flower meadows, a 12-slot build palette and a
+// second goal — forge the Ember Core from 4 Azurite + 4 Emberite.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -22,21 +25,36 @@ import { buildDossier } from './vendor/makefun-game.ts';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
+const MAX_SCREENSHOT_BYTES = 262144;
+
 function validateJpeg(buf: Buffer, name: string): void {
   if (buf.length < 2 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[buf.length - 2] !== 0xff || buf[buf.length - 1] !== 0xd9) {
     throw new Error(`invalid JPEG: ${name}`);
   }
 }
 
-if (existsSync(join(here, 'screenshots'))) {
-  for (const f of readdirSync(join(here, 'screenshots'))) {
-    validateJpeg(readFileSync(join(here, 'screenshots', f)), f);
+// A hand-in must be reproducible: start from an empty output directory so a
+// stale file from an earlier run can never leak into this one.
+mkdirSync(out, { recursive: true });
+rmSync(join(out, 'game'), { recursive: true, force: true });
+rmSync(join(out, 'screenshots'), { recursive: true, force: true });
+cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
+
+const shotsDir = join(here, 'screenshots');
+if (existsSync(shotsDir)) {
+  const files = readdirSync(shotsDir).filter((f) => !f.startsWith('.'));
+  for (const f of files) {
+    const path = join(shotsDir, f);
+    const stats = statSync(path);
+    if (!stats.isFile()) continue;
+    if (stats.size > MAX_SCREENSHOT_BYTES) {
+      throw new Error(`screenshot over 256 KiB: ${f} (${stats.size} bytes)`);
+    }
+    validateJpeg(readFileSync(path), f);
   }
 }
 mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+if (existsSync(shotsDir)) cpSync(shotsDir, join(out, 'screenshots'), { recursive: true });
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
 // scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
@@ -52,3 +70,4 @@ writeFileSync(
     game_path_max_bytes: 1000,
   }),
 );
+console.log(`GRAVIFALL handed in to ${out}`);

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="GRAVIFALL — a voxel sandbox on a floating world where you flip gravity, fall up onto the upside-down sky island, and forge the Ember Core.">
 <title>GRAVIFALL — a voxel sandbox with upside-down gravity</title>
 <link rel="stylesheet" href="./style.css">
 </head>
@@ -17,11 +18,15 @@
         <div class="objective-title" id="objective-title">Gather Sky Shards</div>
         <div class="objective-sub" id="objective-sub">0 / 6 shards</div>
         <div class="bar"><span id="shard-bar"></span></div>
+        <div class="objective-title secondary" id="ember-title">Ember Core  0 / 8</div>
+        <div class="objective-sub" id="ember-sub">Azurite 0/4 · Emberite 0/4</div>
+        <div class="bar ember"><span id="ember-bar"></span></div>
       </div>
       <div class="panel stats">
         <div class="stat"><span class="label">SCORE</span><span id="score">0</span></div>
         <div class="stat"><span class="label">ALTITUDE</span><span id="altitude">0m</span></div>
         <div class="stat gravity"><span class="grav-icon" id="grav-icon">↓</span><span id="grav-label">DOWN</span></div>
+        <div class="stat time"><span class="time-icon" id="time-icon">☀</span><span id="time-label">DAY</span></div>
       </div>
     </div>
 
@@ -29,7 +34,7 @@
 
     <div class="hud-bottom">
       <div id="hotbar" class="hotbar"></div>
-      <div class="hint">LMB mine · RMB place · 1-5 select · G flip gravity · Shift run · Esc pause</div>
+      <div class="hint">LMB mine · RMB place · 1-9 0 - = or wheel select · G flip · Shift run · R new world · Esc pause</div>
     </div>
   </div>
 
@@ -42,15 +47,16 @@
       <p class="tagline">Mine the floating world. Flip gravity. Claim the Sky Gem.</p>
       <div class="brief">
         <div><b>Goal</b> gather six Sky Shards from under the upside-down sky island, then touch the Sky Gem it seals.</div>
+        <div><b>Forge</b> 4 Azurite + 4 Emberite for the <i>Ember Core</i>: +500 and a speed boost, on top of the shards.</div>
         <div><b>Twist</b> press G or step on a Flip Pad and you fall <i>up</i> onto the island above you.</div>
         <div><b>Peril</b> flip with no island overhead and you fall into the open sky. That run is over.</div>
       </div>
       <button id="start-btn" class="cta">ENTER THE FALL</button>
       <div class="controls">
         <span>WASD move</span><span>Space jump</span><span>Mouse look</span>
-        <span>LMB mine</span><span>RMB place</span><span>G flip</span>
+        <span>LMB mine</span><span>RMB place</span><span>G flip</span><span>Scroll slots</span>
       </div>
-      <div class="credit">Every block, texture and sound here is generated in code.</div>
+      <div class="credit">12 block kinds · growing trees · water pools · a 4-minute day/night cycle. Every texture and sound is generated in code.</div>
     </div>
   </div>
 

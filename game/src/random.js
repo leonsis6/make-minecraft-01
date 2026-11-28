@@ -1,9 +1,11 @@
-// GRAVIFALL — seeded PRNG helpers.
+// GRAVIFALL — deterministic noise. Worldgen is seeded and pure: the same seed
+// paints the same island on every machine, which is what makes ?seed= stable.
+
+// Small, fast PRNG: uniform floats in [0, 1).
 export function mulberry32(seed) {
   let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6D2B79F5) | 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -11,72 +13,84 @@ export function mulberry32(seed) {
 }
 
 export function hash2(x, z, seed) {
-  let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(seed, 1442695041);
+  let h = Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul(seed | 0, 1442695041);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
 
 export function valueNoise2(x, z, seed) {
-  const xi = Math.floor(x), zi = Math.floor(z);
-  const xf = x - xi, zf = z - zi;
+  const xi = Math.floor(x);
+  const zi = Math.floor(z);
+  const xf = x - xi;
+  const zf = z - zi;
+  // smoothstep weights keep the value noise from showing grid creases
   const u = xf * xf * (3 - 2 * xf);
   const v = zf * zf * (3 - 2 * zf);
   const a = hash2(xi, zi, seed);
   const b = hash2(xi + 1, zi, seed);
   const c = hash2(xi, zi + 1, seed);
   const d = hash2(xi + 1, zi + 1, seed);
-  return a + (b - a) * u + (c - a) * v + (d - c) * u * v;
+  const top = a + (b - a) * u;
+  const bottom = c + (d - c) * u;
+  return top + (bottom - top) * v;
 }
 
 export function fbm2(x, z, seed, oct = 4) {
-  let a = 0, f = 1, w = 0, amp = 1;
+  let total = 0;
+  let freq = 1;
+  let weight = 0;
+  let amp = 1;
   for (let i = 0; i < oct; i++) {
-    a += valueNoise2(x * f, z * f, seed + i * 7919) * amp;
-    w += amp;
-    f *= 2;
+    total += valueNoise2(x * freq, z * freq, seed + i * 7919) * amp;
+    weight += amp;
+    freq *= 2;
     amp *= 0.5;
   }
-  return a / w;
+  return total / weight;
 }
 
 export function hash3(x, y, z, seed) {
-  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1442695041) + Math.imul(seed, 2147483647);
+  let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)
+    + Math.imul(z | 0, 1442695041) + Math.imul(seed | 0, 2147483647);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
 
 export function valueNoise3(x, y, z, seed) {
-  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
-  const xf = x - xi, yf = y - yi, zf = z - zi;
-  const u = xf * xf * (3 - 2 * xf);
-  const v = yf * yf * (3 - 2 * yf);
-  const w = zf * zf * (3 - 2 * zf);
-  const a000 = hash3(xi, yi, zi, seed);
-  const a100 = hash3(xi + 1, yi, zi, seed);
-  const a010 = hash3(xi, yi + 1, zi, seed);
-  const a110 = hash3(xi + 1, yi + 1, zi, seed);
-  const a001 = hash3(xi, yi, zi + 1, seed);
-  const a101 = hash3(xi + 1, yi, zi + 1, seed);
-  const a011 = hash3(xi, yi + 1, zi + 1, seed);
-  const a111 = hash3(xi + 1, yi + 1, zi + 1, seed);
-  const ax00 = a000 + (a100 - a000) * u;
-  const ax10 = a010 + (a110 - a010) * u;
-  const ax01 = a001 + (a101 - a001) * u;
-  const ax11 = a011 + (a111 - a011) * u;
-  const a0 = ax00 + (ax10 - ax00) * v;
-  const a1 = ax01 + (ax11 - ax01) * v;
-  return a0 + (a1 - a0) * w;
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const zi = Math.floor(z);
+  const u = (x - xi) ** 2 * (3 - 2 * (x - xi));
+  const v = (y - yi) ** 2 * (3 - 2 * (y - yi));
+  const w = (z - zi) ** 2 * (3 - 2 * (z - zi));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const c000 = hash3(xi, yi, zi, seed);
+  const c100 = hash3(xi + 1, yi, zi, seed);
+  const c010 = hash3(xi, yi + 1, zi, seed);
+  const c110 = hash3(xi + 1, yi + 1, zi, seed);
+  const c001 = hash3(xi, yi, zi + 1, seed);
+  const c101 = hash3(xi + 1, yi, zi + 1, seed);
+  const c011 = hash3(xi, yi + 1, zi + 1, seed);
+  const c111 = hash3(xi + 1, yi + 1, zi + 1, seed);
+  const x00 = lerp(c000, c100, u);
+  const x10 = lerp(c010, c110, u);
+  const x01 = lerp(c001, c101, u);
+  const x11 = lerp(c011, c111, u);
+  return lerp(lerp(x00, x10, v), lerp(x01, x11, v), w);
 }
 
 export function fbm3(x, y, z, seed, oct = 3) {
-  let a = 0, f = 1, w = 0, amp = 1;
+  let total = 0;
+  let freq = 1;
+  let weight = 0;
+  let amp = 1;
   for (let i = 0; i < oct; i++) {
-    a += valueNoise3(x * f, y * f, z * f, seed + i * 7919) * amp;
-    w += amp;
-    f *= 2;
+    total += valueNoise3(x * freq, y * freq, z * freq, seed + i * 7919) * amp;
+    weight += amp;
+    freq *= 2;
     amp *= 0.5;
   }
-  return a / w;
+  return total / weight;
 }
 
 export function smoothstep(a, b, x) {

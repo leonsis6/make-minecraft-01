@@ -1,11 +1,12 @@
-// GRAVIFALL — procedural audio through WebAudio (no sample files).
+// GRAVIFALL — procedural sound. Every tone is synthesised with WebAudio, so
+// the game ships with no audio files at all.
 export class AudioBus {
   constructor() {
     this.ctx = null;
     this.master = null;
     this.muted = false;
-    this.ambientTimer = null;
-    this.note = 0;
+    this.ambient = null;
+    this.noteIndex = 0;
   }
 
   ensure() {
@@ -14,46 +15,45 @@ export class AudioBus {
     if (!Ctx) return;
     this.ctx = new Ctx();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.34;
+    this.master.gain.value = this.muted ? 0 : 0.34;
     this.master.connect(this.ctx.destination);
   }
 
-  tone(freq, endFreq, dur, type, gain, delay = 0) {
+  tone(from, to, dur, type, gain, delay = 0) {
     const c = this.ctx;
+    if (!c) return;
     const t = c.currentTime + delay;
-    const o = c.createOscillator();
-    const g = c.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    if (endFreq !== freq) o.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
-    g.gain.setValueAtTime(gain, t);
-    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-    o.connect(g);
-    g.connect(this.master);
-    o.start(t);
-    o.stop(t + dur + 0.02);
+    const osc = c.createOscillator();
+    const env = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    if (to !== from) osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+    env.gain.setValueAtTime(gain, t);
+    env.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    osc.connect(env);
+    env.connect(this.master);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
   }
 
   noise(dur, cutoff, gain) {
     const c = this.ctx;
-    const t = c.currentTime;
-    const frames = Math.floor(c.sampleRate * dur);
+    if (!c) return;
+    const frames = Math.max(1, Math.floor(c.sampleRate * dur));
     const buf = c.createBuffer(1, frames, c.sampleRate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < frames; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / frames);
-    }
+    for (let i = 0; i < frames; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / frames);
     const src = c.createBufferSource();
     src.buffer = buf;
-    const lp = c.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = cutoff;
-    const g = c.createGain();
-    g.gain.value = gain;
-    src.connect(lp);
-    lp.connect(g);
-    g.connect(this.master);
-    src.start(t);
+    const filter = c.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = cutoff;
+    const env = c.createGain();
+    env.gain.value = gain;
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(this.master);
+    src.start(c.currentTime);
   }
 
   play(name) {
@@ -80,54 +80,61 @@ export class AudioBus {
       case 'gem':
         [523, 659, 784, 1046].forEach((f, i) => this.tone(f, f, 0.4, 'sine', 0.16, i * 0.1));
         break;
+      case 'core':
+        // forge: a low struck anvil plus a rising shimmer
+        this.tone(140, 70, 0.5, 'square', 0.2);
+        this.noise(0.25, 900, 0.18);
+        [392, 523, 698, 880, 1174].forEach((f, i) => this.tone(f, f, 0.35, 'triangle', 0.11, 0.08 + i * 0.07));
+        break;
       case 'lose':
         this.tone(430, 70, 0.75, 'sawtooth', 0.22);
         this.noise(0.5, 200, 0.12);
         break;
-      case 'ui':
-        this.tone(460, 460, 0.09, 'sine', 0.1);
-        break;
       case 'deny':
         this.tone(150, 120, 0.12, 'square', 0.1);
+        break;
+      case 'ui':
+        this.tone(460, 460, 0.09, 'sine', 0.1);
         break;
       default:
         break;
     }
   }
 
+  // Ambient arpeggio: a slow five-note loop under the play space.
   startAmbient() {
     this.ensure();
-    if (!this.ctx || this.ambientTimer) return;
-    const notes = [196, 246.94, 293.66, 392, 349.23];
-    this.ambientTimer = setInterval(() => {
+    if (!this.ctx || this.ambient) return;
+    const notes = [196, 246.94, 293.66, 392, 349.23, 293.66];
+    this.ambient = setInterval(() => {
       if (this.muted || !this.ctx) return;
-      const f = notes[this.note % notes.length];
-      this.note++;
       const c = this.ctx;
       const t = c.currentTime;
-      const o = c.createOscillator();
-      const g = c.createGain();
-      o.type = 'sine';
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.045, t + 0.2);
-      g.gain.exponentialRampToValueAtTime(0.0005, t + 1.0);
-      o.connect(g);
-      g.connect(this.master);
-      o.start(t);
-      o.stop(t + 1.05);
+      const f = notes[this.noteIndex % notes.length];
+      this.noteIndex += 1;
+      const osc = c.createOscillator();
+      const env = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = f;
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(0.042, t + 0.22);
+      env.gain.exponentialRampToValueAtTime(0.0004, t + 1.05);
+      osc.connect(env);
+      env.connect(this.master);
+      osc.start(t);
+      osc.stop(t + 1.1);
     }, 1150);
   }
 
   stopAmbient() {
-    if (this.ambientTimer) {
-      clearInterval(this.ambientTimer);
-      this.ambientTimer = null;
+    if (this.ambient) {
+      clearInterval(this.ambient);
+      this.ambient = null;
     }
   }
 
-  setMuted(m) {
-    this.muted = m;
-    if (this.master) this.master.gain.value = m ? 0 : 0.34;
+  setMuted(muted) {
+    this.muted = muted;
+    if (this.master) this.master.gain.value = muted ? 0 : 0.34;
   }
 }

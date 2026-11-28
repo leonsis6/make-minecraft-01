@@ -1,9 +1,10 @@
-// GRAVIFALL — player body, collision and gravity-aware controls.
+// GRAVIFALL — the player body: axis-aligned collision, gravity-relative
+// controls, wading, and the flip itself.
 import THREE from './three.js';
 import { PLAYER, BLOCK_DEFS } from './config.js';
 
-const PH = PLAYER.height;
-const R = PLAYER.radius;
+const HEIGHT = PLAYER.height;
+const RADIUS = PLAYER.radius;
 
 export class Player {
   constructor(world) {
@@ -14,45 +15,83 @@ export class Player {
     this.pitch = 0;
     this.roll = 0;
     this.targetRoll = 0;
-    this.gdir = -1; // -1 gravity down, +1 gravity up
+    this.gdir = -1; // -1 = gravity down, +1 = gravity up
     this.grounded = false;
     this.coyote = 0;
+    this.speedBoost = 1;
+    this.bobPhase = 0;
+    this.wading = false;
   }
+
+  // "up" is relative to gravity: the eye sits this way from the feet.
+  get up() { return -this.gdir; }
 
   spawn(x, y, z) {
     this.pos.set(x, y, z);
     this.vel.set(0, 0, 0);
     this.yaw = 0;
     this.pitch = 0;
-    this.gdir = -1;
     this.roll = 0;
     this.targetRoll = 0;
+    this.gdir = -1;
+    this.grounded = false;
+    this.coyote = 0;
+    this.speedBoost = 1;
+    this.bobPhase = 0;
+  }
+
+  // Flip gravity and stand back up on the other face. The body's height is
+  // re-anchored to the feet so the flip does not sink it into the ceiling.
+  flip() {
+    const oldG = this.gdir;
+    this.gdir = -this.gdir;
+    this.pos.y -= oldG * HEIGHT;
+    this.vel.y = this.gdir * 2;
+    this.targetRoll = this.gdir > 0 ? Math.PI : 0;
     this.grounded = false;
     this.coyote = 0;
   }
 
-  get up() { return -this.gdir; }
-
-  flip() {
-    const oldG = this.gdir;
-    this.gdir = -this.gdir;
-    this.pos.y -= oldG * PH;
-    this.vel.y = this.gdir * 2;
-    this.targetRoll = this.gdir > 0 ? Math.PI : 0;
+  // Does a capsule-ish AABB at (px, py, pz) intersect solid blocks?
+  collides(px, py, pz) {
+    const minY = this.gdir < 0 ? py : py - HEIGHT;
+    const maxY = this.gdir < 0 ? py + HEIGHT : py;
+    const minX = px - RADIUS;
+    const maxX = px + RADIUS;
+    const minZ = pz - RADIUS;
+    const maxZ = pz + RADIUS;
+    for (let x = Math.floor(minX); x <= Math.floor(maxX); x++) {
+      for (let y = Math.floor(minY); y <= Math.floor(maxY); y++) {
+        for (let z = Math.floor(minZ); z <= Math.floor(maxZ); z++) {
+          const def = BLOCK_DEFS[this.world.get(x, y, z)];
+          if (def && def.solid) return true;
+        }
+      }
+    }
+    return false;
   }
 
-  collides(px, py, pz) {
-    const w = this.world;
-    const minY = this.gdir < 0 ? py : py - PH;
-    const maxY = this.gdir < 0 ? py + PH : py;
-    const minX = px - R, maxX = px + R;
-    const minZ = pz - R, maxZ = pz + R;
-    for (let x = Math.floor(minX); x <= Math.floor(maxX); x++)
-      for (let y = Math.floor(minY); y <= Math.floor(maxY); y++)
-        for (let z = Math.floor(minZ); z <= Math.floor(maxZ); z++) {
-          const t = w.get(x, y, z);
-          if (t !== 0 && BLOCK_DEFS[t] && BLOCK_DEFS[t].solid) return true;
-        }
+  // One axis at a time, with a step-up assist on the horizontal axes.
+  move(axis, delta) {
+    if (delta === 0) return false;
+    const nx = this.pos.x + (axis === 'x' ? delta : 0);
+    const ny = this.pos.y + (axis === 'y' ? delta : 0);
+    const nz = this.pos.z + (axis === 'z' ? delta : 0);
+    if (!this.collides(nx, ny, nz)) {
+      if (axis === 'x') this.pos.x = nx;
+      else if (axis === 'y') this.pos.y = ny;
+      else this.pos.z = nz;
+      return true;
+    }
+    if (axis !== 'y' && this.grounded) {
+      const lift = this.up * PLAYER.stepUp;
+      if (!this.collides(nx, this.pos.y + lift, nz)) {
+        this.pos.y += lift;
+        if (axis === 'x') this.pos.x = nx;
+        else this.pos.z = nz;
+        return true;
+      }
+    }
     return false;
   }
 
@@ -60,27 +99,30 @@ export class Player {
     this.yaw -= lookDelta.x * 0.0022;
     this.pitch -= lookDelta.y * 0.0022;
     this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch));
-
-    const rollDiff = this.targetRoll - this.roll;
-    this.roll += rollDiff * Math.min(1, dt * 8);
+    this.roll += (this.targetRoll - this.roll) * Math.min(1, dt * 8);
 
     const mv = input.move ? input.move() : { x: 0, z: 0 };
-    const sprint = input.sprint ? input.sprint() : false;
-    const speed = PLAYER.walkSpeed * (sprint ? 1.5 : 1);
-    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
-    const wx = mv.x * cos + mv.z * sin;
-    const wz = -mv.x * sin + mv.z * cos;
-    const wishX = wx * speed;
-    const wishZ = wz * speed;
+    const sprinting = input.sprint ? input.sprint() : false;
+    const moving = mv.x !== 0 || mv.z !== 0;
+
+    this.wading = this.world.inWater(this.pos.x, this.pos.z, this.pos.y);
+    let speed = PLAYER.walkSpeed * (sprinting ? PLAYER.sprintScale : 1) * this.speedBoost;
+    if (this.wading) speed *= PLAYER.wadeScale;
+
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    const wishX = (mv.x * cos + mv.z * sin) * speed;
+    const wishZ = (-mv.x * sin + mv.z * cos) * speed;
 
     const accel = this.grounded ? PLAYER.groundAccel : PLAYER.airAccel;
-    this.vel.x += (wishX - this.vel.x) * Math.min(1, accel * dt);
-    this.vel.z += (wishZ - this.vel.z) * Math.min(1, accel * dt);
+    const blend = Math.min(1, accel * dt);
+    this.vel.x += (wishX - this.vel.x) * blend;
+    this.vel.z += (wishZ - this.vel.z) * blend;
 
-    if (this.grounded && mv.x === 0 && mv.z === 0) {
-      const f = Math.max(0, 1 - PLAYER.friction * dt);
-      this.vel.x *= f;
-      this.vel.z *= f;
+    if (this.grounded && !moving) {
+      const damp = Math.max(0, 1 - PLAYER.friction * dt);
+      this.vel.x *= damp;
+      this.vel.z *= damp;
     }
 
     this.vel.y += this.gdir * PLAYER.gravity * dt;
@@ -93,34 +135,11 @@ export class Player {
       this.coyote = 0;
     }
 
-    const tryMove = (axis, delta) => {
-      if (delta === 0) return false;
-      const nx = this.pos.x + (axis === 'x' ? delta : 0);
-      const ny = this.pos.y + (axis === 'y' ? delta : 0);
-      const nz = this.pos.z + (axis === 'z' ? delta : 0);
-      if (!this.collides(nx, ny, nz)) {
-        if (axis === 'x') this.pos.x = nx;
-        if (axis === 'y') this.pos.y = ny;
-        if (axis === 'z') this.pos.z = nz;
-        return true;
-      }
-      if (axis === 'x' || axis === 'z') {
-        const step = this.up * PLAYER.stepUp;
-        if (this.grounded && !this.collides(nx, this.pos.y + step, nz)) {
-          this.pos.y += step;
-          if (axis === 'x') this.pos.x = nx;
-          else this.pos.z = nz;
-          return true;
-        }
-      }
-      return false;
-    };
+    this.move('x', this.vel.x * dt);
+    this.move('z', this.vel.z * dt);
 
-    tryMove('x', this.vel.x * dt);
-    tryMove('z', this.vel.z * dt);
-
-    const vy = this.vel.y * dt;
-    if (!tryMove('y', vy)) {
+    if (!this.move('y', this.vel.y * dt)) {
+      // Blocked vertically: landing if we were travelling into gravity.
       if (this.vel.y * this.gdir > 0) {
         this.grounded = true;
         this.coyote = 0.1;
@@ -130,17 +149,20 @@ export class Player {
       this.grounded = false;
     }
 
-    const probe = this.pos.y + this.gdir * 0.05;
-    if (this.collides(this.pos.x, probe, this.pos.z)) {
+    // A short probe under the feet keeps grounded stable on slopes/edges.
+    if (this.collides(this.pos.x, this.pos.y + this.gdir * 0.05, this.pos.z)) {
       this.grounded = true;
       this.coyote = 0.1;
     }
 
+    // Head bob: tiny, visual only, never fed back into collisions.
+    const planar = Math.hypot(this.vel.x, this.vel.z);
+    this.bobPhase += dt * (4 + planar * 1.6);
+    const bob = this.grounded ? Math.sin(this.bobPhase) * Math.min(0.05, planar * 0.008) : 0;
+
     if (camera) {
-      const eyeY = this.pos.y + this.up * PLAYER.eye;
-      camera.position.set(this.pos.x, eyeY, this.pos.z);
-      const e = new THREE.Euler(this.pitch, this.yaw, this.roll, 'YXZ');
-      camera.quaternion.setFromEuler(e);
+      camera.position.set(this.pos.x, this.pos.y + this.up * PLAYER.eye + bob * this.up, this.pos.z);
+      camera.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.yaw, this.roll, 'YXZ'));
     }
   }
 }
