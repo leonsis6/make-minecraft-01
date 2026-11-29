@@ -1,5 +1,5 @@
-// GRAVIFALL — the controller that ties world, player, sky, pickups and rules
-// together: the Sky Shard / Sky Gem win, the Ember Core side goal, tree growth,
+// GRAVIFALL — controller that ties world, player, sky, pickups and rules
+// together: Sky Shard / Sky Gem win, Ember Core side goal, tree growth,
 // gravity flips and the lose condition.
 import THREE from './three.js';
 import {
@@ -65,7 +65,6 @@ export function buildGame(canvas, seed) {
     wispHit: 0,
   };
 
-  // ---- pickup meshes ----
   const shardMaterial = new THREE.MeshStandardMaterial({
     color: SHARD_COLOR, emissive: 0x2a8f7a, emissiveIntensity: 1.5,
     metalness: 0.25, roughness: 0.28,
@@ -99,7 +98,6 @@ export function buildGame(canvas, seed) {
     game.gemLight = null;
   }
 
-  // Six shards ring the island's underside; the gem floats at its centre.
   function buildPickups() {
     clearPickups();
     const bottom = world.island.bottom;
@@ -115,7 +113,6 @@ export function buildGame(canvas, seed) {
       game.shardPicks.push({ mesh, baseY: y, phase: i * 1.1, collected: false });
     }
 
-    // Three Sun Cores rest in the Sky Temple on the island's roof.
     const templeTop = (world.island && world.island.top) ? world.island.top : 58;
     const coreSpots = [
       [CENTER_X, templeTop + 3.0, CENTER_Z],
@@ -155,7 +152,6 @@ export function buildGame(canvas, seed) {
     }
   }
 
-  // Note every sapling already in the ground so they can grow during the run.
   function registerSaplings() {
     game.saplings = new Map();
     for (let y = 0; y < WORLD_Y; y++) {
@@ -257,7 +253,6 @@ export function buildGame(canvas, seed) {
     );
   }
 
-  // Standing on a Flip Pad flips gravity, so a pad is a buildable launch.
   function onFlipPad() {
     const bx = Math.floor(player.pos.x);
     const bz = Math.floor(player.pos.z);
@@ -333,7 +328,6 @@ export function buildGame(canvas, seed) {
     document.exitPointerLock();
   }
 
-  // Second goal: 4 Azurite + 4 Emberite forges the Ember Core.
   function tryForgeEmberCore() {
     if (game.ember.claimed) return;
     if (game.ember.azur < AZUR_NEED || game.ember.ember < EMBER_NEED) return;
@@ -346,8 +340,6 @@ export function buildGame(canvas, seed) {
     particles.burst(player.pos.x, player.pos.y + player.up * 1.1, player.pos.z, new THREE.Color(0xffd36a), 16, 1.4, 1.2);
   }
 
-  // ------------------------------------------------------------- tree growth
-  // stage 0 sapling -> young tree -> mature tree, each step TREE_STAGE_SECONDS.
   function growSaplings(dt) {
     for (const [key, info] of [...game.saplings.entries()]) {
       const [x, y, z] = key.split(',').map(Number);
@@ -361,7 +353,6 @@ export function buildGame(canvas, seed) {
       info.age = 0;
 
       if (info.stage === 0) {
-        // young: 2-block trunk and a tight 3x3 canopy
         world.setRaw(x, y, z, BLOCK.WOOD);
         world.setRaw(x, y + 1, z, BLOCK.WOOD);
         for (let dx = -1; dx <= 1; dx++) {
@@ -374,7 +365,6 @@ export function buildGame(canvas, seed) {
         }
         info.stage = 1;
       } else {
-        // mature: taller trunk, broad crown
         for (let i = 1; i <= 3; i++) {
           if (world.get(x, y + i, z) === BLOCK.AIR) world.setRaw(x, y + i, z, BLOCK.WOOD);
         }
@@ -389,7 +379,6 @@ export function buildGame(canvas, seed) {
         }
         game.saplings.delete(key);
       }
-      // One remesh per grown tree instead of one per block.
       world.rebuildChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
       audio.play('place');
     }
@@ -402,7 +391,6 @@ export function buildGame(canvas, seed) {
     document.exitPointerLock();
   }
 
-  // ------------------------------------------------------------ update phases
   function updateTitle(dt) {
     game.time += dt;
     const t = game.time;

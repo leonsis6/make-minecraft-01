@@ -1,6 +1,6 @@
-// GRAVIFALL — the world: procedural terrain, chunk meshing, plant life, water
-// and block raycasting. All state is plain typed arrays; three.js only ever
-// sees the merged chunk meshes this module builds.
+// GRAVIFALL — world module: procedural voxel world generation, chunk meshing,
+// plant life, water surfaces and block raycasting. All state lives in plain
+// typed arrays; three.js only ever sees the merged chunk meshes we build.
 import THREE from './three.js';
 import {
   WORLD_X, WORLD_Y, WORLD_Z, CHUNK_SIZE, CENTER_X, CENTER_Z, BLOCK, BLOCK_DEFS,
@@ -13,8 +13,8 @@ const {
   BRICK, LANTERN,
 } = BLOCK;
 
-// Cube faces: [normal, four corners CCW from outside, base shading].
-// Side shading is kept close together so nothing goes muddy.
+// Cube faces: [normal, four corners CCW from outside, base shading]. Side
+// shading stays close together so nothing goes muddy.
 const FACES = [
   { dir: [1, 0, 0], corners: [[1, 1, 0], [1, 1, 1], [1, 0, 1], [1, 0, 0]], shade: 0.87 },
   { dir: [-1, 0, 0], corners: [[0, 1, 1], [0, 1, 0], [0, 0, 0], [0, 0, 1]], shade: 0.84 },
@@ -24,7 +24,7 @@ const FACES = [
   { dir: [0, 0, -1], corners: [[0, 1, 0], [1, 1, 0], [1, 0, 0], [0, 0, 0]], shade: 0.9 },
 ];
 
-// Ambient occlusion floors at 0.58 so a corner in shadow still shows its texture.
+// Ambient occlusion floors at 0.58 so a corner in shadow still shows texture.
 const AO_LEVELS = [0.58, 0.7, 0.86, 1.0];
 
 function vertexAO(sideA, sideB, corner) {
@@ -78,7 +78,6 @@ export class World {
     const cx = Math.floor(x / CHUNK_SIZE);
     const cz = Math.floor(z / CHUNK_SIZE);
     this.rebuildChunk(cx, cz);
-    // a block on a chunk seam also changes the neighbour's culling
     if (x % CHUNK_SIZE === 0 && cx > 0) this.rebuildChunk(cx - 1, cz);
     if ((x + 1) % CHUNK_SIZE === 0 && cx < Math.floor((WORLD_X - 1) / CHUNK_SIZE)) this.rebuildChunk(cx + 1, cz);
     if (z % CHUNK_SIZE === 0 && cz > 0) this.rebuildChunk(cx, cz - 1);
@@ -86,7 +85,6 @@ export class World {
     return true;
   }
 
-  // Write without remeshing (bulk edits; call rebuildAll afterwards).
   setRaw(x, y, z, type) {
     if (!this.inBounds(x, y, z)) return false;
     this.data[this.index(x, y, z)] = type;
@@ -103,7 +101,6 @@ export class World {
     return -1;
   }
 
-  // ---------------------------------------------------------------- worldgen
   generate(seed) {
     this.seed = seed | 0;
     this.data.fill(0);
@@ -145,15 +142,12 @@ export class World {
           else if (y >= h - 2) b = SOIL;
           else if (y <= bottom + 1) b = BASALT;
 
-          // Ore pockets: two banded veins rather than salt-and-pepper specks,
-          // so an exposed pocket is worth walking to.
           if (b === STONE && y <= h - 4 && y >= bottom + 2) {
             const vein = fbm3(x * 0.2, y * 0.22, z * 0.2, this.seed + 99, 2);
             if (vein > 0.72) b = AZUR;
             else if (vein > 0.655) b = EMBER;
           }
 
-          // Hollows in the rock: caves the player can mine into.
           if (b === STONE && y > bottom + 2 && y < h - 3
             && Math.abs(x - CENTER_X) + Math.abs(z - CENTER_Z) > 6) {
             const cave = fbm3(x * 0.11, y * 0.13, z * 0.11, this.seed + 200, 2);
@@ -213,7 +207,6 @@ export class World {
       }
     }
 
-    // Water pools: a shallow bowl lined with sand, plus a water surface plane.
     this.pools = [];
     const taken = [];
     for (let k = 0; k < 8; k++) {
@@ -248,7 +241,6 @@ export class World {
       if (lowest < 999) this.pools.push({ x: c.x + 0.5, z: c.z + 0.5, r: pr, y: lowest + 1.85 });
     }
 
-    // Sand patches: shoreline fringe plus wind-blown drifts.
     for (const c of cells) {
       if (this.get(c.x, c.h, c.z) !== TURF) continue;
       let nearPool = false;
@@ -260,7 +252,6 @@ export class World {
       }
     }
 
-    // Trees, saplings and meadows.
     let trees = 0;
     for (const c of cells) {
       if (this.get(c.x, c.h, c.z) !== TURF) continue;
@@ -285,7 +276,6 @@ export class World {
       this.data[this.index(c.x, c.h + 1, c.z)] = kind;
     }
 
-    // Stone outcrops: bare rock shoulders on the high ground.
     for (const c of cells) {
       if (c.h > 30 && hash2(c.x, c.z, this.seed + 1300) < 0.15) {
         this.data[this.index(c.x, c.h, c.z)] = STONE;
@@ -323,7 +313,6 @@ export class World {
           this.data[this.index(x, y, z)] = b;
         }
 
-        // Stalactites hanging off the belly: the underside detail the flip shot needs.
         if (d < 11 && hash3(x, 0, z, this.seed + 777) < 0.06) {
           const len = 1 + Math.round(hash3(x, 1, z, this.seed + 888) * 2);
           for (let s = 1; s <= len; s++) {
@@ -338,20 +327,13 @@ export class World {
     this.island = { x: CENTER_X, z: CENTER_Z, radius: ir, bottom: islandBottom, top: islandTop };
   }
 
-  // The Sky Temple crowns the island's roof: a sunken brick plaza under an open
-  // colonnade, an altar at the middle and two side pedestals. The three Sun
-  // Cores (game.js) hover over those three spots, so the shrine is the landmark
-  // a player sees from the ground and the place a second flip is worth making.
   buildSkyTemple() {
     const sx = CENTER_X;
     const sz = CENTER_Z;
     const top = this.surfaceY(sx, sz);
     if (top < 1) return;
-    const ty = top; // walkable floor level: brick laid in place of the sunstone roof
-    const solidAt = (x, y, z) => isSolidType(this.get(x, y, z));
+    const ty = top;
 
-    // Level the plaza: 9x9 brick floor with a sunstone edge course, clearing any
-    // wobble or stalactite above and packing soil under a lower column.
     for (let dx = -7; dx <= 7; dx++) {
       for (let dz = -7; dz <= 7; dz++) {
         const d = Math.hypot(dx, dz);
@@ -369,7 +351,6 @@ export class World {
       }
     }
 
-    // A sunstone inlay ring and four lanterns mark the altar approach.
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
       const x = Math.round(sx + Math.cos(a) * 4.6);
@@ -380,22 +361,16 @@ export class World {
       if (this.get(sx + dx, ty + 1, sz + dz) === 0) this.setRaw(sx + dx, ty + 1, sz + dz, LANTERN);
     }
 
-    // Central altar: a low brick step. The centre core hovers one block above
-    // its top, clear of stone so its glow reads from every side of the colonnade.
     for (let dx = -1; dx <= 1; dx++) {
       for (let dz = -1; dz <= 1; dz++) {
         if (this.get(sx + dx, ty + 1, sz + dz) === 0) this.setRaw(sx + dx, ty + 1, sz + dz, BRICK);
       }
     }
 
-    // Side pedestals under the two flanking cores: one block each, top at ty+2,
-    // so a core centred at ty+2.4 peeks over its cap.
     for (const [dx, dz] of [[-3, 1], [3, -1]]) {
       this.setRaw(sx + dx, ty + 1, sz + dz, BRICK);
     }
 
-    // Colonnade: four brick pillars capped in lanterns, joined by sunstone
-    // lintels. The roof is deliberately open so the cores read from above.
     const P = 6;
     for (const [dx, dz] of [[-P, -P], [P, -P], [-P, P], [P, P]]) {
       const x = sx + dx;
@@ -410,7 +385,6 @@ export class World {
       this.setRaw(sx + P, ty + 8, sz + d, SUNSTONE);
     }
 
-    // Entrance arch on the north face, plus two steps up from the island roof.
     for (const dx of [-2, 2]) {
       for (let y = ty + 1; y <= ty + 4; y++) this.setRaw(sx + dx, y, sz - P - 1, BRICK);
       this.setRaw(sx + dx, ty + 5, sz - P - 1, LANTERN);
@@ -420,8 +394,6 @@ export class World {
       this.setRaw(sx + dx, ty, sz - P - 2, SUNSTONE);
     }
 
-    // Shard sockets: a sunstone notch in the belly under each shard ring spot,
-    // so the underside reads as the same shrine seen from below.
     const bottom = this.island.bottom;
     const MAX = 6;
     for (let i = 0; i < MAX; i++) {
@@ -434,8 +406,6 @@ export class World {
       }
     }
 
-    // game.js places the three Sun Cores at island.top + 3.0 / + 2.4, so publish
-    // the temple's own floor here: the cores then hover over their plinths.
     this.island.top = ty;
     this.temple = { x: sx, z: sz, floor: ty, top: ty + 8 };
   }
@@ -449,7 +419,6 @@ export class World {
   }
 
   chooseSpawn() {
-    // Spawn on the ground island, under the floating mass, never on its roof.
     const sx = CENTER_X;
     const sz = CENTER_Z;
     let sy = 1;
@@ -459,7 +428,6 @@ export class World {
     this.spawn = { x: sx + 0.5, y: sy + 1, z: sz + 0.5 };
   }
 
-  // ---------------------------------------------------------------- meshing
   build(scene) {
     this.group.clear();
     this.chunks.clear();
@@ -491,7 +459,6 @@ export class World {
     }
   }
 
-  // Tiny bob so the pools read as water rather than blue discs.
   updateWater(t) {
     for (const mesh of this.waterMeshes) {
       mesh.position.y = mesh.userData.baseY + Math.sin(t * 1.4 + mesh.userData.phase) * 0.035;
@@ -547,7 +514,6 @@ export class World {
           const def = BLOCK_DEFS[type];
           if (!def) continue;
 
-          // Plants: two crossed quads, never culling their neighbours.
           if (def.plant) {
             const tile = def.tiles.side;
             const col = tile % this.atlas.cols;
@@ -675,7 +641,6 @@ export class World {
     }
   }
 
-  // ------------------------------------------------------------ edit helpers
   rebuildAll() {
     for (const [key, mesh] of [...this.chunks.entries()]) {
       this.group.remove(mesh);
@@ -688,7 +653,6 @@ export class World {
     this.buildWater();
   }
 
-  // Plant a full tree on the surface cell (x, z), used by worldgen and staging.
   plantTree(x, z, height = 4) {
     const h = this.surfaceY(x, z);
     if (h < 1) return false;
@@ -718,7 +682,6 @@ export class World {
     return true;
   }
 
-  // Level a square of ground to one height (used to stage a readable shot).
   plateau(cx, cz, r, y0) {
     for (let dx = -r; dx <= r; dx++) {
       for (let dz = -r; dz <= r; dz++) {
@@ -738,7 +701,6 @@ export class World {
     }
   }
 
-  // Carve a shallow pool and line its rim with sand.
   carvePool(cx, cz, r = 3, maxDepth = 2) {
     let lowest = 999;
     const reach = Math.ceil(r) + 2;
@@ -764,7 +726,6 @@ export class World {
     if (lowest < 999) this.pools.push({ x: cx, z: cz, r, y: lowest + 1.85 });
   }
 
-  // ------------------------------------------------------------------ raycast
   raycast(origin, dir, maxDist = 6) {
     let x = Math.floor(origin.x);
     let y = Math.floor(origin.y);
