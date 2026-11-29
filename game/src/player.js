@@ -165,4 +165,13 @@ export class Player {
       camera.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.yaw, this.roll, 'YXZ'));
     }
   }
+
+  // Convenience vectors for callers (shots, interaction) that need facing.
+  getForward() {
+    const v = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch, this.yaw, this.roll, 'YXZ')));
+    return v;
+  }
+  getRight() {
+    return new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.yaw, 0, 'YXZ')));
+  }
 }

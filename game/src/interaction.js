@@ -54,7 +54,7 @@ export class Interaction {
     this.world.set(x, y, z, BLOCK.AIR);
     if (def.drop != null) inventory[def.drop] = (inventory[def.drop] || 0) + 1;
     // Cutting a canopy sometimes shakes a sapling loose.
-    if (type === BLOCK.LEAVES && Math.random() < 0.35) {
+    if (type === BLOCK.LEAVES && Math.random() < 0.4) {
       inventory[BLOCK.SAPLING] = (inventory[BLOCK.SAPLING] || 0) + 1;
     }
     if (addScore) addScore(type, def.score || 0);

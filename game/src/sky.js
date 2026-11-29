@@ -168,6 +168,7 @@ export function createSky(scene, lights) {
   const sky = {
     dome, sun, moon, stars, planet, planetRing, clouds: cloudGroup, motes,
     isDay: true,
+    isNight: false,
     label: 'DAY',
     icon: '\u2600',
     time: state.seconds,
@@ -264,6 +265,7 @@ export function createSky(scene, lights) {
     motes.material.opacity = 0.12 + day * 0.24;
 
     sky.isDay = e > -0.02;
+    sky.isNight = !sky.isDay;
     sky.label = sky.isDay ? 'DAY' : 'NIGHT';
     sky.icon = sky.isDay ? '\u2600' : '\u263E';
 

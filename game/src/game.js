@@ -6,7 +6,8 @@ import {
   CENTER_X, CENTER_Z, CHUNK_SIZE, HOTBAR, MAX_SHARDS, SHARD_SCORE, GEM_SCORE,
   VOID_Y_MIN, VOID_Y_MAX, INVENTORY_START, BLOCK, EMBER_CORE_SCORE,
   EMBER_NEED, AZUR_NEED, WORLD_X, WORLD_Y, WORLD_Z, TREE_STAGE_SECONDS,
-  EMBER_BONUS_SECONDS, EMBER_BONUS_SCALE,
+  EMBER_BONUS_SECONDS, EMBER_BONUS_SCALE, MAX_SUN_CORES, SUN_CORE_SCORE,
+  MASTER_SCORE_BONUS, WISP_SCORE,
 } from './config.js';
 import { createStage } from './render.js';
 import { createAtlas } from './textures.js';
@@ -17,10 +18,12 @@ import { Particles } from './particles.js';
 import { AudioBus } from './audio.js';
 import { HUD } from './hud.js';
 import { createSky } from './sky.js';
+import { Wisps } from './wisps.js';
 
 const SHARD_COLOR = 0x7cf6d0;
 const GEM_COLOR = 0xffd36a;
 const CORE_COLOR = 0xff7a3a;
+const SUN_CORE_COLOR = 0xffe066;
 
 export function buildGame(canvas, seed) {
   const stage = createStage(canvas);
@@ -33,12 +36,13 @@ export function buildGame(canvas, seed) {
   const player = new Player(world);
   const particles = new Particles(scene);
   const audio = new AudioBus();
+  const wisps = new Wisps(scene, particles, audio);
   const hud = new HUD(atlas);
   const interaction = new Interaction(world, scene, particles, audio);
 
   const game = {
     canvas, renderer, scene, camera, world, player, particles, audio, hud,
-    interaction, sky, atlas, lights,
+    interaction, sky, atlas, lights, wisps,
     seed: seed || 7,
     state: 'title',
     score: 0,
@@ -50,11 +54,15 @@ export function buildGame(canvas, seed) {
     selectedSlot: 0,
     inventory: {},
     shardPicks: [],
+    sunCorePicks: [],
     gem: null,
     gemRing: null,
     gemLight: null,
     flipCooldown: 0,
     sealToast: 0,
+    sunCores: 0,
+    redFlash: 0,
+    wispHit: 0,
   };
 
   // ---- pickup meshes ----
@@ -72,13 +80,20 @@ export function buildGame(canvas, seed) {
   const ringMaterial = new THREE.MeshBasicMaterial({
     color: GEM_COLOR, transparent: true, opacity: 0.55, toneMapped: false,
   });
+  const sunCoreMaterial = new THREE.MeshStandardMaterial({
+    color: SUN_CORE_COLOR, emissive: 0xffa526, emissiveIntensity: 2.2,
+    metalness: 0.3, roughness: 0.25, toneMapped: false,
+  });
+  const sunCoreGeometry = new THREE.OctahedronGeometry(0.52, 0);
 
   function clearPickups() {
     for (const pick of game.shardPicks) scene.remove(pick.mesh);
+    for (const pick of game.sunCorePicks) scene.remove(pick.mesh);
     if (game.gem) scene.remove(game.gem);
     if (game.gemRing) scene.remove(game.gemRing);
     if (game.gemLight) scene.remove(game.gemLight);
     game.shardPicks = [];
+    game.sunCorePicks = [];
     game.gem = null;
     game.gemRing = null;
     game.gemLight = null;
@@ -98,6 +113,21 @@ export function buildGame(canvas, seed) {
       mesh.position.set(x, y, z);
       scene.add(mesh);
       game.shardPicks.push({ mesh, baseY: y, phase: i * 1.1, collected: false });
+    }
+
+    // Three Sun Cores rest in the Sky Temple on the island's roof.
+    const templeTop = (world.island && world.island.top) ? world.island.top : 58;
+    const coreSpots = [
+      [CENTER_X, templeTop + 3.0, CENTER_Z],
+      [CENTER_X - 3.2, templeTop + 2.4, CENTER_Z + 0.6],
+      [CENTER_X + 3.2, templeTop + 2.4, CENTER_Z - 0.6],
+    ];
+    for (let i = 0; i < MAX_SUN_CORES; i++) {
+      const spot = coreSpots[i];
+      const mesh = new THREE.Mesh(sunCoreGeometry, sunCoreMaterial);
+      mesh.position.set(spot[0], spot[1], spot[2]);
+      scene.add(mesh);
+      game.sunCorePicks.push({ mesh, baseY: spot[1], phase: i * 1.3, collected: false });
     }
 
     const gem = new THREE.Mesh(gemGeometry, gemMaterial);
@@ -143,9 +173,13 @@ export function buildGame(canvas, seed) {
     world.generate(game.seed);
     world.build(scene);
     player.spawn(world.spawn.x, world.spawn.y, world.spawn.z);
+    game.wisps.clear();
     buildPickups();
     game.score = 0;
     game.shards = 0;
+    game.sunCores = 0;
+    game.redFlash = 0;
+    game.wispHit = 0;
     game.ember = { azur: 0, ember: 0, claimed: false };
     game.bonusTimer = 0;
     game.flipCooldown = 0;
@@ -167,6 +201,7 @@ export function buildGame(canvas, seed) {
     world.dispose();
     clearPickups();
     particles.clear();
+    game.wisps.clear();
     game.seed = Math.floor(Math.random() * 2147483647);
     generate();
     game.state = 'playing';
@@ -187,10 +222,13 @@ export function buildGame(canvas, seed) {
       altitude: player.pos.y,
       gdir: player.gdir,
       shards: game.shards,
+      sunCores: game.sunCores,
+      threat: game.wisps.threatCount(),
       selectedSlot: game.selectedSlot,
       inventory: game.inventory,
-      objective: game.shards < MAX_SHARDS ? 'Gather Sky Shards' : 'Claim the Sky Gem',
-      sub: `${game.shards} / ${MAX_SHARDS} shards`,
+      objective: game.shards < MAX_SHARDS ? 'Gather Sky Shards'
+        : (game.sunCores < MAX_SUN_CORES ? 'Claim Sun Cores' : 'Claim the Sky Gem'),
+      sub: `${game.shards} / ${MAX_SHARDS} shards  ·  ${game.sunCores} / ${MAX_SUN_CORES} cores`,
       ember: {
         azur: game.ember.azur,
         ember: game.ember.ember,
@@ -245,6 +283,23 @@ export function buildGame(canvas, seed) {
       }
     }
 
+    for (const pick of game.sunCorePicks) {
+      if (pick.collected) continue;
+      pick.mesh.rotation.y += dt * 1.8;
+      pick.mesh.position.y = pick.baseY + Math.sin(game.time * 2.4 + pick.phase) * 0.2;
+      const m = pick.mesh.position;
+      const d = Math.hypot(m.x - player.pos.x, m.y - player.pos.y, m.z - player.pos.z);
+      if (d < 1.9) {
+        pick.collected = true;
+        pick.mesh.visible = false;
+        game.sunCores += 1;
+        game.score += SUN_CORE_SCORE;
+        audio.play('core');
+        particles.burst(m.x, m.y, m.z, new THREE.Color(SUN_CORE_COLOR), 28, 2.4, 1.6);
+        hud.toast(`Sun Core ${game.sunCores} / ${MAX_SUN_CORES}`);
+      }
+    }
+
     const gem = game.gem;
     if (!gem) return;
     gem.rotation.y += dt * 1.2;
@@ -262,8 +317,17 @@ export function buildGame(canvas, seed) {
       }
       return;
     }
+    if (game.sunCores < MAX_SUN_CORES) {
+      if (game.sealToast <= 0) {
+        hud.toast(`The gem is sealed — ${game.sunCores} / ${MAX_SUN_CORES} Sun Cores`);
+        audio.play('deny');
+        game.sealToast = 2.2;
+      }
+      return;
+    }
     game.state = 'won';
     game.score += GEM_SCORE;
+    game.score += MASTER_SCORE_BONUS;
     audio.play('gem');
     audio.stopAmbient();
     document.exitPointerLock();
@@ -389,12 +453,13 @@ export function buildGame(canvas, seed) {
 
     const buttons = input.takeButtons();
     if (buttons.left) {
-      interaction.breakBlock(player, game.inventory, (type, value) => {
+      const mined = interaction.breakBlock(player, game.inventory, (type, value) => {
         game.score += value;
         if (type === BLOCK.AZUR) game.ember.azur += 1;
         if (type === BLOCK.EMBER) game.ember.ember += 1;
         tryForgeEmberCore();
       });
+      if (!mined) game.wisps.breakWisp(player, camera, game);
     }
     if (buttons.right) {
       const blockType = HOTBAR[game.selectedSlot].block;
@@ -406,6 +471,7 @@ export function buildGame(canvas, seed) {
     }
 
     checkPickups(dt);
+    game.wisps.update(dt, player, game);
 
     if (game.sealToast > 0) game.sealToast -= dt;
     if (game.bonusTimer > 0) game.bonusTimer = Math.max(0, game.bonusTimer - dt);

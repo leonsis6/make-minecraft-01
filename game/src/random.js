@@ -97,3 +97,16 @@ export function smoothstep(a, b, x) {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 }
+
+// Small numeric helpers used by worldgen and particles.
+export function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+export function lerp(a, b, t) { return a + (b - a) * t; }
+export function remap(v, inLo, inHi, outLo, outHi) {
+  const t = (v - inLo) / (inHi - inLo);
+  return outLo + (outHi - outLo) * t;
+}
+
+// Ridged 2D noise: sharp peaks, useful for mountain ridges / island rims.
+export function ridge2(x, z, seed) {
+  return 1 - Math.abs(valueNoise2(x, z, seed) * 2 - 1);
+}

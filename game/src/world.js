@@ -10,6 +10,7 @@ import { mulberry32, hash2, fbm2, hash3, fbm3, smoothstep } from './random.js';
 const {
   TURF, SOIL, STONE, BASALT, AZUR, EMBER, FLIPPAD, SUNSTONE, CLOUDSTONE,
   VOIDSTONE, WOOD, LEAVES, SAND, SAPLING, FLOWER, FLOWER_B, FLOWER_C,
+  BRICK, LANTERN,
 } = BLOCK;
 
 // Cube faces: [normal, four corners CCW from outside, base shading].
@@ -52,7 +53,9 @@ export class World {
     this.waterGroup = new THREE.Group();
     this.waterMeshes = [];
     this.spawn = { x: CENTER_X + 0.5, y: 32, z: CENTER_Z + 0.5 };
-    this.island = { x: CENTER_X, z: CENTER_Z, radius: 17, bottom: 56 };
+    this.island = { x: CENTER_X, z: CENTER_Z, radius: 17, bottom: 56, top: 62 };
+    this.temple = null;
+    this.sunCoreSpots = [];
     this.pools = [];
     this.trees = [];
     this.landed = false;
@@ -112,6 +115,7 @@ export class World {
     this.raiseIslets(rnd);
     this.decorateSurface(rnd);
     this.raiseSkyIsland();
+    this.buildSkyTemple();
     this.sealVoidFloor();
     this.chooseSpawn();
     this.landed = true;
@@ -297,6 +301,7 @@ export class World {
   raiseSkyIsland() {
     const ir = 16;
     let islandBottom = 999;
+    let islandTop = 0;
     for (let dx = -ir; dx <= ir; dx++) {
       for (let dz = -ir; dz <= ir; dz++) {
         const x = CENTER_X + dx;
@@ -310,6 +315,7 @@ export class World {
         const bottom = Math.round(52 - edge * 4 + wobble * 2);
         const top = Math.round(58 + edge * 4 + wobble * 1.5);
         islandBottom = Math.min(islandBottom, bottom);
+        islandTop = Math.max(islandTop, top);
 
         for (let y = bottom; y <= top; y++) {
           let b = CLOUDSTONE;
@@ -329,7 +335,109 @@ export class World {
         }
       }
     }
-    this.island = { x: CENTER_X, z: CENTER_Z, radius: ir, bottom: islandBottom };
+    this.island = { x: CENTER_X, z: CENTER_Z, radius: ir, bottom: islandBottom, top: islandTop };
+  }
+
+  // The Sky Temple crowns the island's roof: a sunken brick plaza under an open
+  // colonnade, an altar at the middle and two side pedestals. The three Sun
+  // Cores (game.js) hover over those three spots, so the shrine is the landmark
+  // a player sees from the ground and the place a second flip is worth making.
+  buildSkyTemple() {
+    const sx = CENTER_X;
+    const sz = CENTER_Z;
+    const top = this.surfaceY(sx, sz);
+    if (top < 1) return;
+    const ty = top; // walkable floor level: brick laid in place of the sunstone roof
+    const solidAt = (x, y, z) => isSolidType(this.get(x, y, z));
+
+    // Level the plaza: 9x9 brick floor with a sunstone edge course, clearing any
+    // wobble or stalactite above and packing soil under a lower column.
+    for (let dx = -7; dx <= 7; dx++) {
+      for (let dz = -7; dz <= 7; dz++) {
+        const d = Math.hypot(dx, dz);
+        if (d > 7.6) continue;
+        const x = sx + dx;
+        const z = sz + dz;
+        if (!this.inBounds(x, 0, z)) continue;
+        for (let y = ty + 1; y <= ty + 12; y++) this.setRaw(x, y, z, 0);
+        const ground = this.surfaceY(x, z);
+        if (ground < ty) {
+          for (let y = ground + 1; y < ty; y++) this.setRaw(x, y, z, BRICK);
+        }
+        const edge = d > 6.35;
+        this.setRaw(x, ty, z, edge ? SUNSTONE : BRICK);
+      }
+    }
+
+    // A sunstone inlay ring and four lanterns mark the altar approach.
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const x = Math.round(sx + Math.cos(a) * 4.6);
+      const z = Math.round(sz + Math.sin(a) * 4.6);
+      if (this.get(x, ty, z) === BRICK) this.setRaw(x, ty, z, SUNSTONE);
+    }
+    for (const [dx, dz] of [[2, 2], [2, -2], [-2, 2], [-2, -2]]) {
+      if (this.get(sx + dx, ty + 1, sz + dz) === 0) this.setRaw(sx + dx, ty + 1, sz + dz, LANTERN);
+    }
+
+    // Central altar: a low brick step. The centre core hovers one block above
+    // its top, clear of stone so its glow reads from every side of the colonnade.
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        if (this.get(sx + dx, ty + 1, sz + dz) === 0) this.setRaw(sx + dx, ty + 1, sz + dz, BRICK);
+      }
+    }
+
+    // Side pedestals under the two flanking cores: one block each, top at ty+2,
+    // so a core centred at ty+2.4 peeks over its cap.
+    for (const [dx, dz] of [[-3, 1], [3, -1]]) {
+      this.setRaw(sx + dx, ty + 1, sz + dz, BRICK);
+    }
+
+    // Colonnade: four brick pillars capped in lanterns, joined by sunstone
+    // lintels. The roof is deliberately open so the cores read from above.
+    const P = 6;
+    for (const [dx, dz] of [[-P, -P], [P, -P], [-P, P], [P, P]]) {
+      const x = sx + dx;
+      const z = sz + dz;
+      for (let y = ty + 1; y <= ty + 7; y++) this.setRaw(x, y, z, BRICK);
+      this.setRaw(x, ty + 8, z, LANTERN);
+    }
+    for (let d = -P + 1; d <= P - 1; d++) {
+      this.setRaw(sx + d, ty + 8, sz - P, SUNSTONE);
+      this.setRaw(sx + d, ty + 8, sz + P, SUNSTONE);
+      this.setRaw(sx - P, ty + 8, sz + d, SUNSTONE);
+      this.setRaw(sx + P, ty + 8, sz + d, SUNSTONE);
+    }
+
+    // Entrance arch on the north face, plus two steps up from the island roof.
+    for (const dx of [-2, 2]) {
+      for (let y = ty + 1; y <= ty + 4; y++) this.setRaw(sx + dx, y, sz - P - 1, BRICK);
+      this.setRaw(sx + dx, ty + 5, sz - P - 1, LANTERN);
+    }
+    for (let dx = -2; dx <= 2; dx++) this.setRaw(sx + dx, ty + 5, sz - P - 1, SUNSTONE);
+    for (let dx = -3; dx <= 3; dx++) {
+      this.setRaw(sx + dx, ty, sz - P - 2, SUNSTONE);
+    }
+
+    // Shard sockets: a sunstone notch in the belly under each shard ring spot,
+    // so the underside reads as the same shrine seen from below.
+    const bottom = this.island.bottom;
+    const MAX = 6;
+    for (let i = 0; i < MAX; i++) {
+      const a = (i / MAX) * Math.PI * 2 + 0.35;
+      const r = 8 + (i % 3) * 2.5;
+      const x = Math.round(sx + Math.cos(a) * r);
+      const z = Math.round(sz + Math.sin(a) * r);
+      if (this.get(x, bottom, z) === CLOUDSTONE || this.get(x, bottom, z) === SUNSTONE) {
+        this.setRaw(x, bottom, z, SUNSTONE);
+      }
+    }
+
+    // game.js places the three Sun Cores at island.top + 3.0 / + 2.4, so publish
+    // the temple's own floor here: the cores then hover over their plinths.
+    this.island.top = ty;
+    this.temple = { x: sx, z: sz, floor: ty, top: ty + 8 };
   }
 
   sealVoidFloor() {

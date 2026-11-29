@@ -160,3 +160,28 @@ export function stageShot(game, name) {
 export function cameraEye(player) {
   return { x: player.pos.x, y: player.pos.y + player.up * PLAYER.eye, z: player.pos.z };
 }
+
+// The four captured frames, in the order the README and the store page show
+// them. Kept here so the capture script and the staging code cannot drift.
+export const SHOT_NAMES = ['title', 'play', 'flip', 'win'];
+export const SHOT_FILES = {
+  title: '1-title.jpg',
+  play: '2-mining.jpg',
+  flip: '3-flip.jpg',
+  win: '4-win.jpg',
+};
+
+// Pose + freeze in one call: stage the frame, settle the sky, then let a couple
+// of fixed steps run so particles and billboards land in a stable place.
+export function captureShot(game, name, steps = 2) {
+  stageShot(game, name);
+  if (game.sky && typeof game.sky.update === 'function') {
+    for (let i = 0; i < steps; i++) game.sky.update(1 / 60);
+  }
+  if (name !== 'title' && name !== 'win' && game.player) {
+    for (let i = 0; i < steps; i++) {
+      game.player.update(1 / 60, STILL_INPUT, { x: 0, y: 0 }, game.camera);
+    }
+  }
+  return name;
+}

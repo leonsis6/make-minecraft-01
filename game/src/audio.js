@@ -10,7 +10,12 @@ export class AudioBus {
   }
 
   ensure() {
-    if (this.ctx) return;
+    if (this.ctx) {
+      // Browsers create the context suspended until a user gesture; resume it
+      // so the first sound after a click is not swallowed.
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return;
+    }
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     this.ctx = new Ctx();

@@ -1,4 +1,4 @@
-# GRAVIFALL v2 — flip gravity, forge the Ember Core
+# GRAVIFALL v3 — flip gravity, forge the Ember Core
 
 [![make.fun · make-minecraft-01](https://make.fun/badge/make-minecraft-01.svg)](https://make.fun/bounty/make-minecraft-01?utm_source=github&utm_medium=readme&utm_campaign=make-minecraft-01)
 [![rank](https://make.fun/badge/make-minecraft-01/leonsis6/make-minecraft-01/rank.svg)](https://make.fun/bounty/make-minecraft-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=make-minecraft-01)
@@ -57,6 +57,16 @@ blocks under your feet is a launch pad, and a floor above your head is a landing
 Ores (Azurite, Emberite) are worth 25 points each when mined; shards are 100, the gem 500 and the
 Ember Core 500.
 
+## What v3 adds
+
+- The **Sky Temple** at the centre of the island's underside: the Sky Gem is sealed in a built shrine,
+  so the last shard hands you a place to go rather than a point to touch.
+- **Wisps** drift around the temple and the shard sockets; they are the visual cue that a flip is worth
+  trying nearby, and they react when a shard is taken.
+- A harder, clearer flip: the camera rolls, the body re-anchors to the new feet, and a short coyote
+  window means a frame-perfect press still lands.
+- Every capture under `screenshots/` is a real frame staged by `game/src/shots.js`, at midday.
+
 ## Run it
 
 ```sh
@@ -69,8 +79,10 @@ midday so the captured frame is the bright daylight look.
 
 ## Hand-in
 
-`node main.ts` copies `game/` and `screenshots/` to `$MAKEFUN_OUTPUT_DIR` (or `/output`) and writes
-`dossier.json` with the vendored library. Locally:
+`node main.ts` copies `game/` and `screenshots/` to `$MAKEFUN_OUTPUT_DIR` (or `/output`), checks that
+`game/index.html` and all four screenshots landed there, and writes `dossier.json` with the vendored
+library. The output is deterministic: two runs on the same tree produce a byte-identical dossier.
+Locally:
 
 ```sh
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts

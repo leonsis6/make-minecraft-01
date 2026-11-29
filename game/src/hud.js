@@ -1,6 +1,6 @@
 // GRAVIFALL — the HUD: objectives, score, altitude, gravity state, clock and
 // the 12-slot hotbar. It only touches the DOM when a value actually changes.
-import { HOTBAR, MAX_SHARDS, BLOCK_DEFS, EMBER_NEED, AZUR_NEED } from './config.js';
+import { HOTBAR, MAX_SHARDS, MAX_SUN_CORES, BLOCK_DEFS, EMBER_NEED, AZUR_NEED } from './config.js';
 import { tilePreview } from './textures.js';
 
 export class HUD {
@@ -20,9 +20,29 @@ export class HUD {
       emberTitle: document.getElementById('ember-title'),
       emberSub: document.getElementById('ember-sub'),
       emberBar: document.getElementById('ember-bar'),
+      sunCores: document.getElementById('sun-cores'),
+      threat: document.getElementById('threat'),
       hotbar: document.getElementById('hotbar'),
       toast: document.getElementById('toast'),
     };
+    // Ensure the Sun Cores counter and wisp threat indicator exist even if the
+    // markup (index.html) has not been updated yet.
+    const objectivePanel = document.querySelector('.objective');
+    if (!this.el.sunCores && objectivePanel) {
+      const node = document.createElement('div');
+      node.id = 'sun-cores';
+      node.className = 'objective-sub sun-cores';
+      objectivePanel.appendChild(node);
+      this.el.sunCores = node;
+    }
+    if (!this.el.threat && objectivePanel) {
+      const node = document.createElement('div');
+      node.id = 'threat';
+      node.className = 'threat';
+      node.hidden = true;
+      objectivePanel.appendChild(node);
+      this.el.threat = node;
+    }
     this.toastTimer = null;
     this.cache = {};
     this.slots = [];
@@ -90,6 +110,20 @@ export class HUD {
       if (this.cache.shardBar !== pct) {
         this.cache.shardBar = pct;
         this.el.shardBar.style.width = pct;
+      }
+    }
+
+    this.set(this.el.sunCores, `Sun Cores ${state.sunCores || 0} / ${MAX_SUN_CORES}`);
+
+    const threat = state.threat || 0;
+    if (this.el.threat) {
+      if (threat > 0) {
+        this.el.threat.hidden = false;
+        this.set(this.el.threat, `\u26a0 ${threat} wisp${threat === 1 ? '' : 's'}`);
+        this.el.threat.classList.add('warn');
+      } else {
+        this.el.threat.hidden = true;
+        this.el.threat.classList.remove('warn');
       }
     }
 

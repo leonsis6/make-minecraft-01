@@ -2,6 +2,7 @@
 import THREE from './three.js';
 
 const MAX = 720;
+const PARTICLE_GRAVITY = 8;
 
 export class Particles {
   constructor(scene) {
@@ -65,7 +66,7 @@ export class Particles {
       this.pos[i * 3] += this.vel[i * 3] * dt;
       this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      this.vel[i * 3 + 1] -= 8 * dt;
+      this.vel[i * 3 + 1] -= PARTICLE_GRAVITY * dt;
       this.vel[i * 3] *= 0.985;
       this.vel[i * 3 + 2] *= 0.985;
       // Fade by dimming the colour toward the end of the particle's life.

@@ -39,7 +39,7 @@ const MIME: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-createServer((request, response) => {
+const server = createServer((request, response) => {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.writeHead(405, { allow: 'GET, HEAD' }).end('method not allowed');
     return;
@@ -81,6 +81,26 @@ createServer((request, response) => {
     return;
   }
   createReadStream(file).pipe(response);
-}).listen(port, '127.0.0.1', () => {
+});
+
+// A busy port is the one failure a local player hits first, so say so plainly
+// instead of dumping an unhandled 'error' event.
+server.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`port ${port} is busy — try: node serve.ts --port ${port + 1}`);
+  } else {
+    console.error(`GRAVIFALL server failed: ${err.message}`);
+  }
+  process.exitCode = 1;
+});
+
+server.listen(port, '127.0.0.1', () => {
   console.log(`GRAVIFALL game/ is on http://localhost:${port}`);
 });
+
+// Ctrl-C closes cleanly so a rerun never has to hunt for a leftover process.
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0));
+  });
+}

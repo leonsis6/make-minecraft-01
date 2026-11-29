@@ -43,6 +43,13 @@ function turfTop(ctx, ox, oy, s) {
     [0.06, '#7bb34a', 5],
     [0.025, '#3a6b2a', 9],
   ]);
+  // Short blade strokes so the grass reads as blades, not as flat noise.
+  for (let i = 0; i < 14; i++) {
+    const x = 1 + Math.floor(rnd(i, 5, s + 21) * 13);
+    const y = 2 + Math.floor(rnd(5, i, s + 22) * 12);
+    px(ctx, ox, oy, x, y, '#8cc457');
+    px(ctx, ox, oy, x, y + 1, '#4f8231');
+  }
 }
 
 function turfSide(ctx, ox, oy, s) {
@@ -252,6 +259,13 @@ function flowerTile(ctx, ox, oy, s, palette, petals = 5) {
 
 function waterTile(ctx, ox, oy, s) {
   speckle(ctx, ox, oy, s, ['#3a8fd9', '#4a9fe9', '#3f9ae4'], [[0.08, '#bfe0ff', 3]]);
+  // Two long crests: enough to read as moving water from a few blocks away.
+  for (const y0 of [4, 11]) {
+    for (let x = 0; x < TILE_PX; x++) {
+      const y = y0 + Math.round(Math.sin(x * 0.55 + y0) * 1.2);
+      if (y >= 0 && y < TILE_PX) px(ctx, ox, oy, x, y, '#8fd2ff');
+    }
+  }
 }
 
 const PAINTERS = [];

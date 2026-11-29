@@ -12,6 +12,7 @@ export function createInput(canvas) {
   let confirm = false;
   let leftDown = false;
   let rightDown = false;
+  let muteToggle = false;
 
   // Matches the hotbar order: 1-9 then 0, -, =.
   const DIGITS = [
@@ -24,6 +25,7 @@ export function createInput(canvas) {
     const index = DIGITS.indexOf(e.code);
     if (index >= 0) slot = index;
     if (e.code === 'KeyG') flip = true;
+    if (e.code === 'KeyM') muteToggle = true;
     if (e.code === 'KeyR') restart = true;
     if (e.code === 'Escape') pause = true;
     if (e.code === 'Space' || e.code === 'Enter') confirm = true;
@@ -102,6 +104,7 @@ export function createInput(canvas) {
     takeRestart() { const v = restart; restart = false; return v; },
     takePause() { const v = pause; pause = false; return v; },
     takeConfirm() { const v = confirm; confirm = false; return v; },
+    takeMuteToggle() { const v = muteToggle; muteToggle = false; return v; },
     isLocked: () => locked,
     requestLock: lock,
     exitLock: () => document.exitPointerLock(),

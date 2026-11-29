@@ -119,3 +119,14 @@ export const DAY_CYCLE = 240;
 
 // Tree growth: sapling -> young after YOUNG_AFTER, -> mature YOUNG_AFTER+M...
 export const TREE_STAGE_SECONDS = 55;
+
+// Sky Temple: three Sun Cores hidden in the temple on the sky island.
+export const MAX_SUN_CORES = 3;
+export const SUN_CORE_SCORE = 150;
+export const MASTER_SCORE_BONUS = 1000;
+
+// Void Wisps: hostile floaters. Spawn cadence and speed scale with shards.
+export const WISP_SCORE = 50;
+export const WISP_HIT_SCORE = -100;
+// Warn the player once wisps pile up beyond this count.
+export const WISP_THREAT_WARN = 4;

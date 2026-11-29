@@ -70,8 +70,11 @@ if (shot) {
 
     if (!finished) return;
     if (game.state === 'won') {
-      endTitle.textContent = 'You Claimed the Sky Gem';
-      endDetail.textContent = `Score ${game.score} — all 6 Sky Shards gathered. The summit is yours.`;
+      const master = game.sunCores >= 3;
+      endTitle.textContent = master ? 'Master of the Sky' : 'You Claimed the Sky Gem';
+      endDetail.textContent = master
+        ? `Score ${game.score} — 6 shards, 3 Sun Cores, Ember Core forged.`
+        : `Score ${game.score} — all 6 Sky Shards gathered. The summit is yours.`;
     } else {
       const why = game.player.pos.y > 0
         ? 'You flipped in open sky and fell up forever.'
@@ -116,6 +119,14 @@ if (shot) {
       lockPointer();
     });
   }
+
+  // M toggles audio mute.
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyM') return;
+    const muted = !game.audio.muted;
+    game.audio.setMuted(muted);
+    game.hud.toast(muted ? 'Muted' : 'Unmuted');
+  });
 
   // Space/Enter starts from the title; the end card restarts on R or a click.
   window.addEventListener('keydown', (e) => {

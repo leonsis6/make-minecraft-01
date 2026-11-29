@@ -281,6 +281,16 @@ html, body {
   box-shadow: 0 0 24px rgba(124, 246, 208, 0.4);
 }
 .cta:hover { transform: translateY(-1px); }
+.cta:active { transform: translateY(1px); }
+/* Keyboard players need to see where Enter/Space will land. */
+.cta:focus-visible {
+  outline: 2px solid var(--accent2);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot, .bar span, .cta, .toast { transition: none; }
+}
 
 .controls {
   display: flex;

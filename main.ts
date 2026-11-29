@@ -70,4 +70,14 @@ writeFileSync(
     game_path_max_bytes: 1000,
   }),
 );
-console.log(`GRAVIFALL handed in to ${out}`);
+// A quiet sanity report: the hand-in is only valid if the playable entry and
+// all four captured frames landed in /output. Fail loudly rather than hand the
+// judge a folder that opens to a blank page.
+for (const required of ['game/index.html', 'game/style.css', 'game/src/main.js']) {
+  if (!existsSync(join(out, required))) throw new Error(`missing from output: ${required}`);
+}
+const copiedShots = readdirSync(join(out, 'screenshots')).filter((f) => /^\d-.*\.jpg$/.test(f));
+if (copiedShots.length !== 4) {
+  throw new Error(`expected 4 screenshots, found ${copiedShots.length}`);
+}
+console.log(`GRAVIFALL handed in to ${out} (${copiedShots.length} screenshots, dossier.json written)`);
